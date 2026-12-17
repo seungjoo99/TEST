@@ -41,12 +41,20 @@ button:focus-visible{outline:3px solid var(--omr);outline-offset:2px}
 .seg+.seg{border-left:1px solid var(--ink)}
 .seg[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 .chip.sch{border-style:dashed}
+.opt.sel{border-color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.qt{border-collapse:collapse;margin:12px 0;font-size:15px}.qt th,.qt td{border:1px solid var(--mute);padding:7px 14px;text-align:center;white-space:nowrap}.qt th{background:var(--omr-soft);font-weight:700}
+.scroll{overflow-x:auto;max-width:100%}
+.sa{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 4px}
+.sa input{font:inherit;font-size:17px;padding:10px 14px;min-height:48px;border:1.5px solid var(--omr);border-radius:10px;background:var(--paper);color:var(--ink);width:min(100%,280px)}
+.saved{color:var(--ok);font-size:14px;font-weight:700}
+.cell.a{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+[hidden]{display:none!important}
 .tog{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mute);min-height:38px}
 .tog input{width:18px;height:18px;accent-color:var(--omr)}
 </style>
 <header class="top">
-  <h1>연구방법론 1–7강 · KMLE·기출 문제풀이</h1>
-  <p>KMLE 문제와 학교 기출(족보)을 단원별로 풀어요. 답을 고르면 바로 채점되고 개념과 해설이 펼쳐집니다. 키보드: 1–5 마킹, ←/→ 이동</p>
+  <h1>연구방법론 1–7강 문제풀이</h1>
+  <p>KMLE 문제, 학교 기출(족보), 새로 만든 문제를 단원별로 풀고, 모의고사(객관식 25 + 단답형 5)로 실전 연습을 해요. 답을 고르면 바로 채점되고 개념과 해설이 펼쳐집니다. 키보드: 1–5 마킹, ←/→ 이동</p>
   <nav class="tabs" id="tabs" role="tablist"></nav>
 </header>
 <div class="bar" id="bar">
@@ -132,6 +140,7 @@ button:focus-visible{outline:3px solid var(--omr);outline-offset:2px}
     <div class="score"><strong id="pct">–</strong><span id="cnt"></span></div>
     <div class="meter" id="meter"></div>
     <div id="cells"></div>
+    <div id="exam" style="margin-top:14px;display:grid"></div>
   </aside>
 </main>
 
@@ -140,30 +149,35 @@ button:focus-visible{outline:3px solid var(--omr);outline-offset:2px}
 const C='①②③④⑤';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let D=[],lect='1',obj='all',srcF='all',idx=0,order=[],rec={};
+let D=[],lect='1',obj='all',srcF='all',idx=0,order=[],rec={},M=[],sub={};
 try{rec=JSON.parse(localStorage.getItem('rm13-rec')||'{}')}catch(e){rec={}}
 try{const s=JSON.parse(localStorage.getItem('rm13-ui')||'{}');if(s.lect)lect=s.lect;if(s.srcF)srcF=s.srcF}catch(e){}
+try{sub=JSON.parse(localStorage.getItem('rm13-sub')||'{}')}catch(e){sub={}}
+const saveSub=()=>{try{localStorage.setItem('rm13-sub',JSON.stringify(sub))}catch(e){}};
+const isMock=()=>lect==='mock';
 const saveRec=()=>{try{localStorage.setItem('rm13-rec',JSON.stringify(rec))}catch(e){}};
 const saveUi=()=>{try{localStorage.setItem('rm13-ui',JSON.stringify({lect,srcF}))}catch(e){}};
-const all=()=>D.flatMap(l=>l.objs.flatMap((o,oi)=>o.qs.map(q=>({...q,L:String(l.n),oi,ot:o.title}))));
+const all=()=>[...D.flatMap(l=>l.objs.flatMap((o,oi)=>o.qs.map(q=>({...q,L:String(l.n),oi,ot:o.title})))),...M.flatMap((m,oi)=>m.qs.map(q=>({...q,L:'mock',oi,ot:m.title})))];
 function pool(){
-  let a=all().filter(q=>lect==='all'||q.L===lect);
-  if(srcF!=='all')a=a.filter(q=>q.kind===srcF);
+  let a=all().filter(q=>lect==='all'?q.L!=='mock':q.L===lect);
+  if(srcF!=='all'&&!isMock())a=a.filter(q=>q.kind===srcF);
   if(obj!=='all')a=a.filter(q=>q.oi===+obj);
   return a;
 }
 function build(){
   let a=pool();
-  if($('#wrongOnly').checked)a=a.filter(q=>rec[q.id]&&rec[q.id].ok===false);
+  if($('#wrongOnly').checked&&!(isMock()&&!sub[obj]))a=a.filter(q=>rec[q.id]&&rec[q.id].ok===false);
   if($('#shuf').checked){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}}
   order=a;idx=Math.min(idx,Math.max(0,a.length-1));
 }
 function tabs(){
-  const t=[...D.map(l=>({k:String(l.n),n:`${l.n}강`,s:l.title})),{k:'all',n:'전체',s:''}];
+  const t=[...D.map(l=>({k:String(l.n),n:`${l.n}강`,s:l.title})),{k:'all',n:'전체',s:''},...(M.length?[{k:'mock',n:'모의고사',s:'25+5문항'}]:[])];
   $('#tabs').innerHTML=t.map(x=>`<button class="tab" role="tab" data-k="${x.k}" aria-selected="${x.k===lect}">${esc(x.n)}<small>${esc(x.s)}</small></button>`).join('');
   const l=D.find(l=>String(l.n)===lect);
-  $('#src').innerHTML=[['all','전체'],['kmle','KMLE 문제'],['school','학교 기출']].map(([k,n])=>`<button class="seg" data-s="${k}" aria-pressed="${srcF===k}">${n}</button>`).join('');
-  $('#chips').innerHTML=l?[`<button class="chip" data-o="all" aria-pressed="${obj==='all'}">모든 목표</button>`,...l.objs.map((o,i)=>(o.qs.length&&(srcF==='all'||(srcF==='school')===!!o.school))?`<button class="chip ${o.school?'sch':''}" data-o="${i}" aria-pressed="${obj===String(i)}" title="${esc(o.title)}">${esc(o.school?o.title.replace('학교 기출 ','')+' 기출':o.title.slice(0,3))} ${o.qs.length}</button>`:'')].join(''):'';
+  $('#src').hidden=isMock();
+  if(isMock()){$('#chips').innerHTML=M.map((m,i)=>`<button class="chip" data-o="${i}" aria-pressed="${obj===String(i)}">${i+1}회${sub[i]?' ✓':''}</button>`).join('');return}
+  $('#src').innerHTML=[['all','전체'],['kmle','KMLE'],['school','학교 기출'],['new','새 문제']].map(([k,n])=>`<button class="seg" data-s="${k}" aria-pressed="${srcF===k}">${n}</button>`).join('');
+  $('#chips').innerHTML=l?[`<button class="chip" data-o="all" aria-pressed="${obj==='all'}">모든 목표</button>`,...l.objs.map((o,i)=>{const c=o.qs.filter(q=>srcF==='all'||q.kind===srcF).length;return c?`<button class="chip ${o.school?'sch':''}" data-o="${i}" aria-pressed="${obj===String(i)}" title="${esc(o.title)}">${esc(o.school?o.title.replace('학교 기출 ','')+' 기출':o.title.slice(0,3))} ${c}</button>`:''})].join(''):'';
 }
 function card(){
   const el=$('#card');
@@ -171,6 +185,7 @@ function card(){
   const q=order[idx],r=rec[q.id];
   const done=!!r;
   if(q.kind==='school'){schoolCard(el,q,r);sheet();return}
+  if(q.kind==='new'||q.kind==='mock'){textCard(el,q,r);sheet();return}
   const btns=[1,2,3,4,5].map(n=>{let c='b';if(done){if(q.ans.includes(n))c+=' right';else if(n===r.pick)c+=' wrong'}return `<button class="${c}" data-n="${n}" ${done?'disabled':''} aria-label="${n}번">${C[n-1]}</button>`}).join('');
   el.innerHTML=`
   <div class="head"><span class="qno">${esc(q.label)}</span>${q.star?`<span class="star">${esc(q.star)}</span>`:''}<span class="obj">${esc(q.ot)}</span></div>
@@ -184,6 +199,28 @@ function card(){
   ${done?`<button class="nbtn" id="retry">다시 풀기</button>`:''}
   <button class="nbtn main" id="next" ${idx<order.length-1?'':'disabled'}>다음 →</button></div>`;
   sheet();
+}
+function tbl(t){return t&&t.rows?`<div class="scroll"><table class="qt"><thead><tr>${(t.head||[]).map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr>${r.map((c,i)=>i?`<td>${esc(c)}</td>`:`<th>${esc(c)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}
+const norm=s=>String(s).toLowerCase().replace(/[\s,]/g,'').replace(/(퍼센트|%|명|배|건|개|년|점)$/,'');
+function shortOk(q,t){const n=norm(t);if(!n)return false;const num=/^-?\d+(\.\d+)?$/;return [q.answer,...(q.accept||[])].some(a=>{const m=norm(a);return m===n||(num.test(m)&&num.test(n)&&Math.abs(parseFloat(m)-parseFloat(n))<1e-9)})}
+function textCard(el,q,r){
+  const mock=q.kind==='mock',rev=!mock||!!sub[q.oi],done=rev&&!!r,sh=q.type==='short';
+  const body=sh?`<form class="sa" id="sa"><input id="sain" type="text" autocomplete="off" placeholder="답을 입력하세요" value="${esc(r&&r.text||'')}" ${done?'disabled':''}><button class="nbtn main" ${done?'disabled':''}>${rev?'채점':'답 저장'}</button>${!rev&&r?'<span class="saved">저장됨</span>':''}</form>`
+   :`<div class="opts">${q.opts.map((o,i)=>{const n=i+1;let c='opt';if(done){if(q.ans.includes(n))c+=' right';else if(n===r.pick)c+=' wrong'}else if(r&&r.pick===n)c+=' sel';return `<button class="${c}" data-n="${n}" ${done?'disabled':''}><b>${C[i]}</b><span>${esc(o)}</span></button>`}).join('')}</div>`;
+  const mine=r?(sh?(r.text?`내 답 “${esc(r.text)}”`:'미응답'):(r.pick?'고른 답 '+C[r.pick-1]:'미응답')):'';
+  const right=sh?esc(q.answer):q.ans.map(a=>C[a-1]).join(', ');
+  el.innerHTML=`
+  <div class="head"><span class="qno">${esc(q.label)}</span><span class="star sch">${mock?(sh?'단답형':'객관식'):'새 문제'}</span>${!mock&&q.origin?`<span class="star">${esc(q.origin)}</span>`:''}<span class="obj">${mock?(rev?esc(q.lect+'강 · '+q.topic):''):esc(q.ot)}</span></div>
+  <div class="src">${esc(mock?q.ot:q.L+'강 · '+q.topic)} · ${idx+1} / ${order.length}</div>
+  <div class="stem">${esc(q.stem)}</div>
+  ${tbl(q.table)}
+  ${body}
+  ${done?`<div class="verdict ${r.ok?'ok':'no'}">${r.ok?'정답입니다':'오답 · '+mine} — 정답 ${right}</div>
+  ${sh?`<button class="chip" id="flip">${r.ok?'틀린 것으로 바꾸기':'맞은 것으로 바꾸기 (표기만 다를 때)'}</button>`:''}
+  <div class="sexpl"><b>해설</b><div>${esc(q.expl)}</div></div>`:''}
+  <div class="nav"><button class="nbtn" id="prev" ${idx?'':'disabled'}>← 이전</button>
+  ${done&&!mock?`<button class="nbtn" id="retry">다시 풀기</button>`:''}
+  <button class="nbtn main" id="next" ${idx<order.length-1?'':'disabled'}>다음 →</button></div>`;
 }
 function lab(q,n){return q.imgopts?q.opts[n-1]:C[n-1]}
 function schoolCard(el,q,r){
@@ -207,30 +244,47 @@ function schoolCard(el,q,r){
 }
 function sheet(){
   const a=pool(),solved=a.filter(q=>rec[q.id]),ok=solved.filter(q=>rec[q.id].ok).length;
+  const hid=isMock()&&!sub[obj];
+  if(hid){
+    $('#pct').textContent=`${solved.length} / ${a.length}`;$('#cnt').textContent='답한 문항 · 제출하면 채점돼요';
+    $('#meter').innerHTML=a.length?`<i style="width:${solved.length/a.length*100}%;background:var(--ink)"></i>`:'';
+    $('#exam').innerHTML='<button class="nbtn main" id="submitExam">제출하고 채점</button>';
+  }else if(isMock()){
+    const mc=a.filter(q=>q.type!=='short'),sa=a.filter(q=>q.type==='short'),k=x=>x.filter(q=>rec[q.id]&&rec[q.id].ok).length;
+    $('#pct').textContent=`${ok} / ${a.length}`;$('#cnt').textContent=`객관식 ${k(mc)}/${mc.length} · 단답형 ${k(sa)}/${sa.length}`;
+    $('#meter').innerHTML=`<i style="width:${ok/a.length*100}%;background:var(--ok)"></i><i style="width:${(a.length-ok)/a.length*100}%;background:var(--no)"></i>`;
+    $('#exam').innerHTML='<button class="nbtn" id="redoExam">이 회차 다시 풀기</button>';
+  }else{
+  $('#exam').innerHTML='';
   $('#pct').textContent=solved.length?Math.round(ok/solved.length*100)+'%':'–';
   $('#cnt').textContent=`맞음 ${ok} · 틀림 ${solved.length-ok} · 남음 ${a.length-solved.length}`;
   $('#meter').innerHTML=a.length?`<i style="width:${ok/a.length*100}%;background:var(--ok)"></i><i style="width:${(solved.length-ok)/a.length*100}%;background:var(--no)"></i>`:'';
+  }
   const cur=order[idx]&&order[idx].id,inOrder=new Set(order.map(q=>q.id));
-  const groups={};a.forEach(q=>{const k=q.L+'|'+q.ot;(groups[k]=groups[k]||[]).push(q)});
-  $('#cells').innerHTML=Object.entries(groups).map(([k,qs])=>`<div class="grp">${esc((lect==='all'?k.split('|')[0]+'강 ':'')+k.split('|')[1])}</div><div class="cells">${qs.map(q=>{const r=rec[q.id];return `<button class="cell ${r?(r.ok?'r':'w'):''} ${q.id===cur?'cur':''} ${inOrder.has(q.id)?'':'hide'}" data-id="${q.id}" title="${esc(q.label)}">${esc(q.kind==='school'?q.label.split(' ').pop():q.id.split('-').slice(1).join('-'))}</button>`}).join('')}</div>`).join('');
+  const groups={};a.forEach(q=>{const k=q.L+'|'+(q.kind==='mock'?(q.type==='short'?'단답형':'객관식'):q.ot);(groups[k]=groups[k]||[]).push(q)});
+  $('#cells').innerHTML=Object.entries(groups).map(([k,qs])=>`<div class="grp">${esc((lect==='all'?k.split('|')[0]+'강 ':'')+k.split('|')[1])}</div><div class="cells">${qs.map(q=>{const r=rec[q.id];return `<button class="cell ${r?(hid?'a':(r.ok?'r':'w')):''} ${q.id===cur?'cur':''} ${inOrder.has(q.id)?'':'hide'}" data-id="${q.id}" title="${esc(q.label)}">${esc(q.kind==='school'?q.label.split(' ').pop():q.kind==='mock'?q.no:q.kind==='new'?q.cell:q.id.split('-').slice(1).join('-'))}</button>`}).join('')}</div>`).join('');
 }
-function pick(n){const q=order[idx];if(!q||rec[q.id])return;rec[q.id]={pick:n,ok:q.ans.includes(n)};saveRec();card()}
+function pick(n){const q=order[idx];if(!q||q.type==='short')return;const open=q.kind==='mock'&&!sub[q.oi];if(rec[q.id]&&!open)return;rec[q.id]={pick:n,ok:q.ans.includes(n)};saveRec();card()}
 function go(d){const n=idx+d;if(n<0||n>=order.length)return;idx=n;card();$('#card').scrollIntoView({block:'start',behavior:'smooth'})}
 document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
-  if(t.classList.contains('tab')){lect=t.dataset.k;obj='all';idx=0;saveUi();tabs();build();card()}
+  if(t.classList.contains('tab')){lect=t.dataset.k;obj=lect==='mock'?'0':'all';idx=0;saveUi();tabs();build();card()}
   else if(t.dataset.o!==undefined){obj=t.dataset.o;idx=0;tabs();build();card()}
   else if(t.classList.contains('b')||t.classList.contains('opt'))pick(+t.dataset.n);
   else if(t.dataset.s){srcF=t.dataset.s;obj='all';idx=0;saveUi();tabs();build();card()}
   else if(t.id==='prev')go(-1);else if(t.id==='next')go(1);
+  else if(t.id==='flip'){const q=order[idx];rec[q.id].ok=!rec[q.id].ok;saveRec();card()}
+  else if(t.id==='submitExam'){const a=pool(),left=a.filter(q=>!rec[q.id]).length;if(left&&!t.dataset.arm){t.dataset.arm=1;t.textContent=`안 푼 문제 ${left}개 · 한 번 더 누르면 제출`;return}a.forEach(q=>{if(!rec[q.id])rec[q.id]={pick:0,text:'',ok:false}});sub[obj]=true;saveRec();saveSub();idx=0;tabs();build();card()}
+  else if(t.id==='redoExam'){pool().forEach(q=>delete rec[q.id]);delete sub[obj];saveRec();saveSub();$('#wrongOnly').checked=false;idx=0;tabs();build();card()}
   else if(t.id==='retry'){delete rec[order[idx].id];saveRec();card()}
-  else if(t.id==='reset'){if(t.dataset.arm){pool().forEach(q=>delete rec[q.id]);saveRec();t.textContent='기록 지우기';delete t.dataset.arm;build();card()}else{t.dataset.arm=1;t.textContent='한 번 더 누르면 삭제';setTimeout(()=>{if(t.dataset.arm){delete t.dataset.arm;t.textContent='기록 지우기'}},3000)}}
+  else if(t.id==='reset'){if(t.dataset.arm){pool().forEach(q=>delete rec[q.id]);if(isMock()){delete sub[obj];saveSub()}saveRec();t.textContent='기록 지우기';delete t.dataset.arm;build();card()}else{t.dataset.arm=1;t.textContent='한 번 더 누르면 삭제';setTimeout(()=>{if(t.dataset.arm){delete t.dataset.arm;t.textContent='기록 지우기'}},3000)}}
   else if(t.classList.contains('cell')){let i=order.findIndex(q=>q.id===t.dataset.id);if(i<0){$('#wrongOnly').checked=false;build();i=order.findIndex(q=>q.id===t.dataset.id)}if(i>=0){idx=i;card()}}
 });
+document.addEventListener('submit',e=>{e.preventDefault();const q=order[idx],v=$('#sain');if(!q||!v)return;const text=v.value.trim();if(!text)return;rec[q.id]={text,ok:shortOk(q,text)};saveRec();card()});
 $('#wrongOnly').addEventListener('change',()=>{idx=0;build();card()});
 $('#shuf').addEventListener('change',()=>{idx=0;build();card()});
 document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea'))return;if(/^[1-5]$/.test(e.key))pick(+e.key);else if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1)});
-fetch('data.json').then(r=>r.json()).then(d=>{D=d;if(lect!=='all'&&!D.some(l=>String(l.n)===lect))lect='1';tabs();build();card()}).catch(()=>{$('#card').innerHTML='<div class="empty">문제 데이터를 불러오지 못했어요. 새로고침해 주세요.</div>'});
+Promise.all([fetch('data.json').then(r=>r.json()),fetch('mock.json').then(r=>r.ok?r.json():[]).catch(()=>[])]).then(([d,m])=>{D=d;M=m;if(lect==='mock'&&M.length)obj='0';else if(lect!=='all'&&!D.some(l=>String(l.n)===lect))lect='1';tabs();build();card()}).catch(()=>{$('#card').innerHTML='<div class="empty">문제 데이터를 불러오지 못했어요. 새로고침해 주세요.</div>'});
 }
 </script>
 </body>
